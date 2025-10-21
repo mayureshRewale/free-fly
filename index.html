@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flying Bird Game</title>
+    <style>
+        :root {
+            /* Design System Variables */
+            --color-white: rgba(255, 255, 255, 1);
+            --color-black: rgba(0, 0, 0, 1);
+            --color-cream-50: rgba(252, 252, 249, 1);
+            --color-cream-100: rgba(255, 255, 253, 1);
+            --color-gray-200: rgba(245, 245, 245, 1);
+            --color-gray-300: rgba(167, 169, 169, 1);
+            --color-teal-500: rgba(33, 128, 141, 1);
+            --color-slate-900: rgba(19, 52, 59, 1);
+            --color-slate-500: rgba(98, 108, 113, 1);
+            --color-background: var(--color-cream-50);
+            --color-surface: var(--color-cream-100);
+            --color-text: var(--color-slate-900);
+            --color-primary: var(--color-teal-500);
+            --font-family-base: "Arial", sans-serif;
+            --font-size-xl: 18px;
+            --font-size-2xl: 20px;
+            --font-size-3xl: 24px;
+            --font-size-4xl: 30px;
+            --font-weight-bold: 600;
+            --font-weight-medium: 500;
+            --space-16: 16px;
+            --space-24: 24px;
+            --space-32: 32px;
+            --radius-lg: 12px;
+            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            --duration-normal: 250ms;
+            --ease-standard: cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-family-base);
+            background-color: var(--color-background);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            color: var(--color-text);
+        }
+
+        .game-container {
+            position: relative;
+            background-color: var(--color-surface);
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-lg);
+            overflow: hidden;
+        }
+
+        #gameCanvas {
+            display: block;
+        }
+
+        .game-ui {
+            position: absolute;
+            top: var(--space-16);
+            right: var(--space-16);
+            font-size: var(--font-size-xl);
+            font-weight: var(--font-weight-bold);
+            color: var(--color-text);
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+            z-index: 10;
+        }
+
+        .menu-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 20;
+        }
+
+        .menu-title {
+            font-size: var(--font-size-4xl);
+            font-weight: var(--font-weight-bold);
+            margin-bottom: var(--space-24);
+            text-align: center;
+        }
+
+        .menu-instructions {
+            font-size: var(--font-size-2xl);
+            margin-bottom: var(--space-32);
+            text-align: center;
+            line-height: 1.5;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: var(--font-size-2xl);
+            font-weight: var(--font-weight-medium);
+            cursor: pointer;
+            transition: all var(--duration-normal) var(--ease-standard);
+            border: none;
+            text-decoration: none;
+            background: var(--color-primary);
+            color: white;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .score-display {
+            margin-bottom: var(--space-16);
+            font-size: var(--font-size-3xl);
+        }
+
+        .flash-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(255, 255, 255, 0.8);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 100ms ease-out;
+            z-index: 15;
+        }
+
+        .flash-overlay.active {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        
+        <div class="game-ui">
+            <div id="scoreDisplay">Distance: 0 m</div>
+            <div id="highScoreDisplay">Best: 0 m</div>
+        </div>
+
+        <div id="menuOverlay" class="menu-overlay">
+            <h1 class="menu-title">Flying Bird Game</h1>
+            <div class="menu-instructions">
+                <div>Press SPACEBAR or CLICK to make the bird fly!</div>
+                <div>Navigate through obstacles to travel as far as possible</div>
+            </div>
+            <div class="score-display" id="menuScore" style="display: none;">Final Score: 0</div>
+            <button class="btn" id="startBtn" onclick="startGame()">Press SPACE or Click to Start</button>
+        </div>
+
+        <div id="flashOverlay" class="flash-overlay"></div>
+    </div>
+
+    <script>
+        console.log('Flying Bird Game starting up...');
+
+        // Game settings
+        const GAME_SETTINGS = {
+            canvas_width: 800,
+            canvas_height: 600,
+            gravity: 0.28,
+            flap_strength: -4.5,
+            obstacle_speed: 3.5,
+            obstacle_spawn_interval: 1800,
+            meters_per_second: 10
+        };
+
+        const BIRD_PROPERTIES = {
+            width: 40,
+            height: 30,
+            start_x: 150,
+            start_y: 450,
+            max_velocity: 6,
+            color: '#FFD700'
+        };
+
+        const PLATEAU_PROPERTIES = {
+            x: 50,
+            y: 480,
+            width: 120,
+            height: 120,
+            platform_color: '#8B7355',
+            grass_color: '#6B8E23'
+        };
+
+        // Game state
+        let gameState = 'ready'; // ready, playing, gameover
+        let distance = 0;
+        let highScore = 0;
+        let gameSpeed = GAME_SETTINGS.obstacle_speed;
+        let lastObstacleSpawn = 0;
+        let gameStartTime = 0;
+        let idleBobOffset = 0;
+
+        // Canvas and context
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Game objects
+        let bird = null;
+        let obstacles = [];
+        let particles = [];
+
+        // Input handling
+        let keys = {};
+
+        // Bird class
+        class Bird {
+            constructor() {
+                this.x = BIRD_PROPERTIES.start_x;
+                this.y = BIRD_PROPERTIES.start_y;
+                this.width = BIRD_PROPERTIES.width;
+                this.height = BIRD_PROPERTIES.height;
+                this.velocity = 0;
+                this.rotation = 0;
+                this.isOnPlateau = true;
+            }
+
+            update() {
+                if (gameState === 'ready') {
+                    // Idle animation on plateau
+                    idleBobOffset += 0.05;
+                    this.y = BIRD_PROPERTIES.start_y + Math.sin(idleBobOffset) * 3;
+                    this.rotation = 0;
+                    return;
+                }
+
+                // Apply gravity
+                this.velocity += GAME_SETTINGS.gravity;
+                
+                // Limit velocity
+                if (this.velocity > BIRD_PROPERTIES.max_velocity) {
+                    this.velocity = BIRD_PROPERTIES.max_velocity;
+                }
+                if (this.velocity < -BIRD_PROPERTIES.max_velocity) {
+                    this.velocity = -BIRD_PROPERTIES.max_velocity;
+                }
+
+                // Update position
+                this.y += this.velocity;
+
+                // Update rotation based on velocity
+                this.rotation = this.velocity * 0.08;
+                if (this.rotation > Math.PI / 4) this.rotation = Math.PI / 4;
+                if (this.rotation < -Math.PI / 4) this.rotation = -Math.PI / 4;
+
+                // Check bounds
+                if (this.y < 0 || this.y > GAME_SETTINGS.canvas_height - this.height) {
+                    gameOver();
+                }
+            }
+
+            flap() {
+                console.log('Bird flap triggered, current state:', gameState);
+                if (gameState === 'ready') {
+                    this.isOnPlateau = false;
+                    gameState = 'playing';
+                    gameStartTime = Date.now();
+                    console.log('Game started! Transitioning to playing state');
+                }
+                
+                this.velocity = GAME_SETTINGS.flap_strength;
+                
+                // Create particles
+                for (let i = 0; i < 5; i++) {
+                    particles.push(new Particle(
+                        this.x + this.width / 2,
+                        this.y + this.height / 2
+                    ));
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x + this.width / 2, this.y + this.height / 2);
+                ctx.rotate(this.rotation);
+                
+                // Draw bird body
+                ctx.fillStyle = BIRD_PROPERTIES.color;
+                ctx.fillRect(-this.width / 2, -this.height / 2, this.width, this.height);
+                
+                // Draw bird wing with animation
+                ctx.fillStyle = '#FFA500';
+                const wingFlap = Math.sin(Date.now() * 0.02) * 0.3;
+                ctx.fillRect(-this.width / 3, -this.height / 3 + wingFlap, this.width / 2, this.height / 4);
+                
+                // Draw bird beak
+                ctx.fillStyle = '#FFA500';
+                ctx.beginPath();
+                ctx.moveTo(this.width / 2, -5);
+                ctx.lineTo(this.width / 2 + 10, 0);
+                ctx.lineTo(this.width / 2, 5);
+                ctx.fill();
+                
+                // Draw bird eye
+                ctx.fillStyle = '#000000';
+                ctx.beginPath();
+                ctx.arc(this.width / 4, -this.height / 4, 3, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.restore();
+            }
+        }
+
+        // Obstacle class
+        class Obstacle {
+            constructor(type) {
+                this.type = type || 'gap';
+                this.passed = false;
+                this.width = 70;
+                this.x = GAME_SETTINGS.canvas_width;
+                
+                if (this.type === 'gap') {
+                    this.gapSize = Math.random() * 40 + 140; // 140-180
+                    this.gapY = Math.random() * (GAME_SETTINGS.canvas_height - this.gapSize - 100) + 50;
+                    this.topHeight = this.gapY;
+                    this.bottomY = this.gapY + this.gapSize;
+                    this.bottomHeight = GAME_SETTINGS.canvas_height - this.bottomY;
+                } else {
+                    this.width = Math.random() * 40 + 80;
+                    this.height = Math.random() * 40 + 60;
+                    this.y = Math.random() * (GAME_SETTINGS.canvas_height - this.height - 100) + 50;
+                }
+            }
+
+            update() {
+                this.x -= gameSpeed;
+            }
+
+            draw() {
+                if (this.type === 'gap') {
+                    // Draw top obstacle
+                    ctx.fillStyle = '#B0C4DE';
+                    ctx.fillRect(this.x, 0, this.width, this.topHeight);
+                    
+                    // Draw bottom obstacle
+                    ctx.fillRect(this.x, this.bottomY, this.width, this.bottomHeight);
+                    
+                    // Add borders
+                    ctx.strokeStyle = '#8A9BA8';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(this.x, 0, this.width, this.topHeight);
+                    ctx.strokeRect(this.x, this.bottomY, this.width, this.bottomHeight);
+                } else {
+                    // Draw single obstacle
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fillRect(this.x, this.y, this.width, this.height);
+                    ctx.strokeStyle = '#CCCCCC';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(this.x, this.y, this.width, this.height);
+                }
+            }
+
+            checkCollision(bird) {
+                if (this.type === 'gap') {
+                    const topCollision = bird.x < this.x + this.width &&
+                                       bird.x + bird.width > this.x &&
+                                       bird.y < this.topHeight;
+                    
+                    const bottomCollision = bird.x < this.x + this.width &&
+                                          bird.x + bird.width > this.x &&
+                                          bird.y + bird.height > this.bottomY;
+                    
+                    return topCollision || bottomCollision;
+                } else {
+                    return bird.x < this.x + this.width &&
+                           bird.x + bird.width > this.x &&
+                           bird.y < this.y + this.height &&
+                           bird.y + bird.height > this.y;
+                }
+            }
+        }
+
+        // Particle class
+        class Particle {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 4;
+                this.vy = (Math.random() - 0.5) * 4;
+                this.life = 1.0;
+                this.decay = 0.02;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= this.decay;
+            }
+
+            draw() {
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = '#FFD700';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        // Game functions
+        function initGame() {
+            console.log('InitGame called');
+            
+            try {
+                bird = new Bird();
+                obstacles = [];
+                particles = [];
+                
+                distance = 0;
+                gameSpeed = GAME_SETTINGS.obstacle_speed;
+                lastObstacleSpawn = 0;
+                gameStartTime = 0;
+                idleBobOffset = 0;
+                
+                updateScoreDisplay();
+                
+                console.log('Game objects initialized successfully');
+            } catch (error) {
+                console.error('Error initializing game:', error);
+            }
+        }
+
+        function startGame() {
+            console.log('StartGame function called');
+            gameState = 'ready';
+            document.getElementById('menuOverlay').style.display = 'none';
+            initGame();
+            console.log('Game initialized, state:', gameState);
+        }
+
+        function drawPlateau() {
+            // Draw plateau base
+            ctx.fillStyle = PLATEAU_PROPERTIES.platform_color;
+            ctx.fillRect(
+                PLATEAU_PROPERTIES.x,
+                PLATEAU_PROPERTIES.y,
+                PLATEAU_PROPERTIES.width,
+                PLATEAU_PROPERTIES.height
+            );
+            
+            // Draw grass on top
+            ctx.fillStyle = PLATEAU_PROPERTIES.grass_color;
+            ctx.fillRect(
+                PLATEAU_PROPERTIES.x,
+                PLATEAU_PROPERTIES.y - 10,
+                PLATEAU_PROPERTIES.width,
+                10
+            );
+            
+            // Draw grass details
+            ctx.strokeStyle = PLATEAU_PROPERTIES.grass_color;
+            ctx.lineWidth = 2;
+            for (let i = 0; i < 8; i++) {
+                const grassX = PLATEAU_PROPERTIES.x + (i * 15) + 10;
+                const grassY = PLATEAU_PROPERTIES.y - 10;
+                ctx.beginPath();
+                ctx.moveTo(grassX, grassY);
+                ctx.lineTo(grassX + Math.random() * 4 - 2, grassY - 8);
+                ctx.stroke();
+            }
+        }
+
+        function gameOver() {
+            console.log('Game Over! Final distance:', distance);
+            gameState = 'gameover';
+            
+            // Flash effect
+            const flashOverlay = document.getElementById('flashOverlay');
+            flashOverlay.classList.add('active');
+            setTimeout(() => {
+                flashOverlay.classList.remove('active');
+            }, 200);
+            
+            // Update high score
+            if (distance > highScore) {
+                highScore = distance;
+            }
+            
+            // Show game over screen
+            const menuOverlay = document.getElementById('menuOverlay');
+            const menuScore = document.getElementById('menuScore');
+            const startBtn = document.getElementById('startBtn');
+            
+            menuOverlay.style.display = 'flex';
+            menuScore.style.display = 'block';
+            menuScore.textContent = `Distance: ${distance} meters`;
+            startBtn.textContent = 'Press SPACE or Click to Restart';
+            
+            updateScoreDisplay();
+        }
+
+        function spawnObstacle() {
+            const obstacleType = Math.random() < 0.6 ? 'gap' : 'single';
+            obstacles.push(new Obstacle(obstacleType));
+        }
+
+        function updateScoreDisplay() {
+            document.getElementById('scoreDisplay').textContent = `Distance: ${distance} m`;
+            document.getElementById('highScoreDisplay').textContent = `Best: ${highScore} m`;
+        }
+
+        function update(timestamp) {
+            // Update bird (handles both idle and playing states)
+            if (bird) {
+                bird.update();
+            }
+            
+            if (gameState !== 'playing') return;
+            
+            // Calculate distance traveled in meters
+            const timeElapsed = (Date.now() - gameStartTime) / 1000;
+            distance = Math.floor(timeElapsed * GAME_SETTINGS.meters_per_second);
+            
+            // Update obstacles
+            obstacles = obstacles.filter(obstacle => {
+                obstacle.update();
+                
+                // Check collision
+                if (obstacle.checkCollision(bird)) {
+                    gameOver();
+                    return false;
+                }
+                
+                // Check if passed
+                if (!obstacle.passed && obstacle.x + obstacle.width < bird.x) {
+                    obstacle.passed = true;
+                }
+                
+                // Remove if off screen
+                return obstacle.x > -obstacle.width;
+            });
+            
+            // Update particles
+            particles = particles.filter(particle => {
+                particle.update();
+                return particle.life > 0;
+            });
+            
+            // Spawn obstacles
+            if (timestamp - lastObstacleSpawn > GAME_SETTINGS.obstacle_spawn_interval) {
+                spawnObstacle();
+                lastObstacleSpawn = timestamp;
+            }
+            
+            updateScoreDisplay();
+        }
+
+        function draw() {
+            // Clear canvas
+            ctx.clearRect(0, 0, GAME_SETTINGS.canvas_width, GAME_SETTINGS.canvas_height);
+            
+            // Draw sky gradient
+            const gradient = ctx.createLinearGradient(0, 0, 0, GAME_SETTINGS.canvas_height);
+            gradient.addColorStop(0, '#87CEEB');
+            gradient.addColorStop(1, '#E0F6FF');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, GAME_SETTINGS.canvas_width, GAME_SETTINGS.canvas_height);
+            
+            // Draw plateau if in ready state
+            if (gameState === 'ready' || bird.isOnPlateau) {
+                drawPlateau();
+            }
+            
+            // Draw game objects
+            if (gameState === 'playing' || gameState === 'ready') {
+                // Draw obstacles
+                obstacles.forEach(obstacle => obstacle.draw());
+                
+                // Draw bird
+                if (bird) {
+                    bird.draw();
+                }
+                
+                // Draw particles
+                particles.forEach(particle => particle.draw());
+            }
+            
+            // Draw instructions for ready state
+            if (gameState === 'ready') {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(200, 100, 400, 100);
+                
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = 'bold 24px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('Press SPACE or Click to Start Flying!', 400, 140);
+                
+                ctx.font = '16px Arial';
+                ctx.fillText('Navigate through obstacles to travel as far as possible', 400, 170);
+            }
+        }
+
+        function gameLoop(timestamp) {
+            update(timestamp);
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Input handling with multiple detection methods
+        function handleGameInput() {
+            console.log('Input detected! Current game state:', gameState);
+            
+            if (gameState === 'menu' || gameState === 'gameover') {
+                startGame();
+            } else if (gameState === 'ready' || gameState === 'playing') {
+                if (bird) {
+                    bird.flap();
+                }
+            }
+        }
+
+        // Initialize game when DOM is ready
+        function initializeGame() {
+            console.log('Initializing game...');
+            console.log('Canvas element:', canvas);
+            console.log('Canvas context:', ctx);
+            
+            if (!canvas || !ctx) {
+                console.error('Canvas or context not available!');
+                return;
+            }
+            
+            // Keyboard input
+            document.addEventListener('keydown', (e) => {
+                keys[e.code] = true;
+                console.log('Key pressed:', e.code, e.key, e.keyCode);
+                
+                // Multiple ways to detect spacebar
+                if (e.code === 'Space' || e.key === ' ' || e.keyCode === 32) {
+                    e.preventDefault();
+                    handleGameInput();
+                }
+            });
+
+            document.addEventListener('keyup', (e) => {
+                keys[e.code] = false;
+            });
+
+            // Mouse/Click input as backup
+            canvas.addEventListener('click', (e) => {
+                e.preventDefault();
+                console.log('Canvas clicked');
+                handleGameInput();
+            });
+
+            // Touch input for mobile
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                console.log('Canvas touched');
+                handleGameInput();
+            });
+            
+            initGame();
+            console.log('Game initialized successfully, starting game loop...');
+            gameLoop();
+        }
+
+        // Start the game when DOM is fully loaded
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initializeGame);
+        } else {
+            initializeGame();
+        }
+    </script>
+</body>
+</html>
